@@ -1,0 +1,11 @@
+[package]
+name = "mime-engine"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "mime-engine"
+path = "main.rs"
+
+[dependencies]
+zip = "2"
