@@ -12,27 +12,29 @@ impl Detector for ExecutableDetector {
 
         // EXE/DLL: MZ header
         if match_bytes(header, b"MZ") {
-            if header.len() >= 0x40 {
-                let pe_offset = u32::from_le_bytes([
-                    header[0x3C], header[0x3D], header[0x3E], header[0x3F]
-                ]) as usize;
+            if let Some(pe_slice) = header.get(0x3C..0x40) {
+                let mut offset_bytes = [0; 4];
+                offset_bytes.copy_from_slice(pe_slice);
+                let pe_offset = u32::from_le_bytes(offset_bytes) as usize;
 
-                if pe_offset + 0x18 <= header.len() {
-                    // Check PE signature
-                    if header[pe_offset] == 0x50 && header[pe_offset + 1] == 0x45 {
-                        let chars = u16::from_le_bytes([
-                            header[pe_offset + 0x16], header[pe_offset + 0x17]
-                        ]);
-                        let mime = if chars & 0x2000 != 0 {
-                            "application/x-msdownload; type=dll"
-                        } else {
-                            "application/x-msdownload; type=exe"
-                        };
-                        return Some(DetectionResult {
-                            file_type: FileType::Executable,
-                            mime: mime.to_string(),
-                            confidence: Confidence::Magic,
-                        });
+                if let Some(sig) = header.get(pe_offset..pe_offset + 2) {
+                    if sig == b"PE" {
+                        if let Some(chars_slice) = header.get(pe_offset + 0x16..pe_offset + 0x18) {
+                            let mut chars_bytes = [0; 2];
+                            chars_bytes.copy_from_slice(chars_slice);
+                            let chars = u16::from_le_bytes(chars_bytes);
+                            
+                            let mime = if chars & 0x2000 != 0 {
+                                "application/x-msdownload; type=dll"
+                            } else {
+                                "application/x-msdownload; type=exe"
+                            };
+                            return Some(DetectionResult {
+                                file_type: FileType::Executable,
+                                mime: mime.to_string(),
+                                confidence: Confidence::Magic,
+                            });
+                        }
                     }
                 }
             }

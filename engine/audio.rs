@@ -19,9 +19,9 @@ impl Detector for AudioDetector {
             });
         }
         // MP3: Sync bytes
-        if header.len() >= 2 {
-            let b0 = header[0];
-            let b1 = header[1];
+        if let Some(sync_slice) = header.get(0..2) {
+            let b0 = sync_slice[0];
+            let b1 = sync_slice[1];
             if b0 == 0xFF && (b1 == 0xFB || b1 == 0xF3 || b1 == 0xF2) {
                 return Some(DetectionResult {
                     file_type: FileType::Audio,
@@ -42,10 +42,31 @@ impl Detector for AudioDetector {
 
         // OGG
         if match_bytes(header, b"OggS") {
+            let scan_len = std::cmp::min(header.len(), 1024);
+            if let Some(scan_bytes) = header.get(..scan_len) {
+                let contains = |needle: &[u8]| -> bool {
+                    scan_bytes.windows(needle.len()).any(|w| w == needle)
+                };
+
+                if contains(b"theora") {
+                    return Some(DetectionResult {
+                        file_type: FileType::Video,
+                        mime: "video/ogg".to_string(),
+                        confidence: Confidence::HeaderHeuristic,
+                    });
+                } else if contains(b"OpusHead") {
+                    return Some(DetectionResult {
+                        file_type: FileType::Audio,
+                        mime: "audio/opus".to_string(),
+                        confidence: Confidence::HeaderHeuristic,
+                    });
+                }
+            }
+
             return Some(DetectionResult {
                 file_type: FileType::Audio,
                 mime: "audio/ogg".to_string(),
-                confidence: Confidence::Magic,
+                confidence: Confidence::HeaderHeuristic,
             });
         }
 
@@ -59,9 +80,9 @@ impl Detector for AudioDetector {
         }
 
         // AAC
-        if header.len() >= 2 {
-            let b0 = header[0];
-            let b1 = header[1];
+        if let Some(sync_slice) = header.get(0..2) {
+            let b0 = sync_slice[0];
+            let b1 = sync_slice[1];
             if b0 == 0xFF && (b1 == 0xF1 || b1 == 0xF9) {
                 return Some(DetectionResult {
                     file_type: FileType::Audio,
@@ -167,5 +188,22 @@ mod tests {
         assert_eq!(res.file_type, FileType::Audio);
         assert_eq!(res.mime, "audio/wav");
         assert_eq!(res.confidence, Confidence::Magic);
+    }
+
+    #[test]
+    fn test_ogg_theora_is_video() {
+        let detector = AudioDetector;
+        let mut header = vec![0; 1024];
+        if let Some(h) = header.get_mut(0..4) { h.copy_from_slice(b"OggS"); }
+        if let Some(h) = header.get_mut(10..16) { h.copy_from_slice(b"theora"); }
+        let ctx = DetectionContext {
+            header: &header,
+            file_name: None,
+            stream_factory: None,
+        };
+        let res = detector.detect(&ctx).unwrap();
+        assert_eq!(res.file_type, FileType::Video);
+        assert_eq!(res.mime, "video/ogg");
+        assert_eq!(res.confidence, Confidence::HeaderHeuristic);
     }
 }

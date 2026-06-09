@@ -14,37 +14,35 @@ impl Detector for BinaryDetector {
             return None;
         }
 
-        let mut null_count = 0;
-        for &b in &header[0..scan_len] {
-            if b == 0x00 {
-                null_count += 1;
-            }
-        }
-
-        if null_count > scan_len / 10 {
-            let known_text_exts = [
-                ".txt", ".md", ".json", ".xml", ".html", ".css", ".js", ".ts",
-                ".csv", ".yaml", ".toml", ".ini", ".cfg", ".log", ".rs", ".py",
-                ".c", ".h", ".cpp"
-            ];
-            
-            let mut is_text_ext = false;
-            if let Some(name) = ctx.file_name {
-                let lower = name.to_lowercase();
-                for ext in &known_text_exts {
-                    if lower.ends_with(ext) {
-                        is_text_ext = true;
-                        break;
+        if let Some(scan_area) = header.get(0..scan_len) {
+            for &b in scan_area {
+                if b == 0x00 {
+                    let known_text_exts = [
+                        ".txt", ".md", ".json", ".xml", ".html", ".css", ".js", ".ts",
+                        ".csv", ".yaml", ".toml", ".ini", ".cfg", ".log", ".rs", ".py",
+                        ".c", ".h", ".cpp"
+                    ];
+                    
+                    let mut is_text_ext = false;
+                    if let Some(name) = ctx.file_name {
+                        let lower = name.to_lowercase();
+                        for ext in &known_text_exts {
+                            if lower.ends_with(ext) {
+                                is_text_ext = true;
+                                break;
+                            }
+                        }
                     }
-                }
-            }
 
-            if !is_text_ext {
-                return Some(DetectionResult {
-                    file_type: FileType::Unknown,
-                    mime: "application/octet-stream".to_string(),
-                    confidence: Confidence::HeaderHeuristic,
-                });
+                    if !is_text_ext {
+                        return Some(DetectionResult {
+                            file_type: FileType::Unknown,
+                            mime: "application/octet-stream".to_string(),
+                            confidence: Confidence::HeaderHeuristic,
+                        });
+                    }
+                    break;
+                }
             }
         }
 
@@ -70,7 +68,7 @@ mod tests {
     #[test]
     fn test_heuristic_hit_binary() {
         let detector = BinaryDetector;
-        let mut header = vec![0; 512]; // all nulls
+        let header = vec![0; 512]; // all nulls
         let ctx = DetectionContext {
             header: &header,
             file_name: None,
@@ -85,7 +83,7 @@ mod tests {
     #[test]
     fn test_extension_fallback_ignored() {
         let detector = BinaryDetector;
-        let mut header = vec![0; 512]; // all nulls
+        let header = vec![0; 512]; // all nulls
         let ctx = DetectionContext {
             header: &header,
             file_name: Some("test.txt"),

@@ -42,22 +42,22 @@ impl Detector for VideoDetector {
 
         // MKV / WebM
         if super::match_bytes(header, b"\x1A\x45\xDF\xA3") {
-            let search_len = std::cmp::min(header.len(), 1024);
-            let search_area = &header[0..search_len];
-            
-            if find_subsequence(search_area, b"webm").is_some() {
-                return Some(DetectionResult {
-                    file_type: FileType::Video,
-                    mime: "video/webm".to_string(),
-                    confidence: Confidence::Magic,
-                });
-            }
-            if find_subsequence(search_area, b"matroska").is_some() {
-                return Some(DetectionResult {
-                    file_type: FileType::Video,
-                    mime: "video/x-matroska".to_string(),
-                    confidence: Confidence::Magic,
-                });
+            let search_len = std::cmp::min(header.len(), 4096);
+            if let Some(search_area) = header.get(0..search_len) {
+                if search_area.windows(4).any(|window| window == b"webm") {
+                    return Some(DetectionResult {
+                        file_type: FileType::Video,
+                        mime: "video/webm".to_string(),
+                        confidence: Confidence::HeaderHeuristic,
+                    });
+                }
+                if find_subsequence(search_area, b"matroska").is_some() {
+                    return Some(DetectionResult {
+                        file_type: FileType::Video,
+                        mime: "video/x-matroska".to_string(),
+                        confidence: Confidence::Magic,
+                    });
+                }
             }
             
             return Some(DetectionResult {

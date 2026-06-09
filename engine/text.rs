@@ -10,6 +10,16 @@ impl Detector for TextDetector {
     fn detect(&self, ctx: &DetectionContext) -> Option<DetectionResult> {
         let header = ctx.header;
 
+        if let Some(name) = ctx.file_name {
+            let lower = name.to_lowercase();
+            if lower.ends_with(".bat") || lower.ends_with(".cmd") || lower.ends_with(".ps1") || 
+               lower.ends_with(".sh") || lower.ends_with(".py") || lower.ends_with(".rb") || 
+               lower.ends_with(".pl") || lower.ends_with(".lua") || lower.ends_with(".js") || 
+               lower.ends_with(".ts") {
+                return None;
+            }
+        }
+
         if header.is_empty() {
             return None;
         }
@@ -37,10 +47,6 @@ impl Detector for TextDetector {
                     mime = "text/html";
                 } else if lower.ends_with(".css") {
                     mime = "text/css";
-                } else if lower.ends_with(".js") {
-                    mime = "text/javascript";
-                } else if lower.ends_with(".ts") {
-                    mime = "text/typescript";
                 } else if lower.ends_with(".csv") {
                     mime = "text/csv";
                 } else if lower.ends_with(".yaml") || lower.ends_with(".yml") {
@@ -104,5 +110,16 @@ mod tests {
         assert_eq!(res.file_type, FileType::Text);
         assert_eq!(res.mime, "application/json");
         assert_eq!(res.confidence, Confidence::HeaderHeuristic);
+    }
+
+    #[test]
+    fn test_script_exclusion() {
+        let detector = TextDetector;
+        let ctx = DetectionContext {
+            header: b"echo hello world",
+            file_name: Some("test.bat"),
+            stream_factory: None,
+        };
+        assert!(detector.detect(&ctx).is_none());
     }
 }

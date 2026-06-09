@@ -182,3 +182,25 @@ pub mod binary;
 pub mod archive;
 pub mod font;
 pub mod text;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_all_returns_sorted_by_confidence() {
+        let engine = MimeEngine::with_defaults();
+        
+        // ID3 magic byte prefix hits AudioDetector with Magic confidence
+        // .mp4 extension hits VideoDetector with ExtensionFallback confidence
+        let test_file_path = std::env::temp_dir().join("test_file.mp4");
+        std::fs::write(&test_file_path, b"ID3\x03\x00\x00\x00\x00\x00\x00").unwrap();
+
+        let results = engine.detect_all(&test_file_path).unwrap();
+        std::fs::remove_file(&test_file_path).unwrap();
+
+        assert!(!results.is_empty());
+        // Since Magic > HeaderHeuristic > ExtensionFallback, the first item should be Magic
+        assert_eq!(results[0].confidence, Confidence::Magic);
+    }
+}
