@@ -20,13 +20,17 @@ impl Detector for ExecutableDetector {
                 if pe_offset + 0x18 <= header.len() {
                     // Check PE signature
                     if header[pe_offset] == 0x50 && header[pe_offset + 1] == 0x45 {
-                        let _chars = u16::from_le_bytes([
+                        let chars = u16::from_le_bytes([
                             header[pe_offset + 0x16], header[pe_offset + 0x17]
                         ]);
-                        // DLL or EXE, both return application/x-msdownload
+                        let mime = if chars & 0x2000 != 0 {
+                            "application/x-msdownload; type=dll"
+                        } else {
+                            "application/x-msdownload; type=exe"
+                        };
                         return Some(DetectionResult {
                             file_type: FileType::Executable,
-                            mime: "application/x-msdownload".to_string(),
+                            mime: mime.to_string(),
                             confidence: Confidence::Magic,
                         });
                     }

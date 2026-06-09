@@ -14,7 +14,7 @@ pub enum FileType {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Confidence {
     Magic,
     HeaderHeuristic,
@@ -57,10 +57,13 @@ impl MimeEngine {
         let mut engine = Self::new();
         engine.register(Box::new(super::engine::zip::ZipDetector));
         engine.register(Box::new(super::engine::executable::ExecutableDetector));
+        engine.register(Box::new(super::engine::archive::ArchiveDetector));
         engine.register(Box::new(super::engine::document::DocumentDetector));
+        engine.register(Box::new(super::engine::font::FontDetector));
         engine.register(Box::new(super::engine::video::VideoDetector));
         engine.register(Box::new(super::engine::audio::AudioDetector));
         engine.register(Box::new(super::engine::image::ImageDetector));
+        engine.register(Box::new(super::engine::text::TextDetector));
         engine.register(Box::new(super::engine::script::ScriptDetector));
         engine.register(Box::new(super::engine::binary::BinaryDetector));
         engine
@@ -119,8 +122,40 @@ impl MimeEngine {
         Ok(DetectionResult {
             file_type: FileType::Unknown,
             mime: "application/octet-stream".to_string(),
-            confidence: Confidence::ExtensionFallback,
+            confidence: Confidence::HeaderHeuristic,
         })
+    }
+
+    pub fn detect_all(&self, path: &std::path::Path) -> io::Result<Vec<DetectionResult>> {
+        let mut file = std::fs::File::open(path)?;
+        let mut header = vec![0; 33 * 1024]; // 33KB
+        let n = file.read(&mut header)?;
+        header.truncate(n);
+
+        let file_name = path.file_name().and_then(|n| n.to_str());
+
+        let path_buf = path.to_path_buf();
+        let stream_factory: Option<Box<dyn Fn() -> io::Result<Box<dyn ReadSeek>>>> = Some(Box::new(move || {
+            let f = std::fs::File::open(&path_buf)?;
+            Ok(Box::new(f))
+        }));
+
+        let ctx = DetectionContext {
+            header: &header,
+            file_name,
+            stream_factory,
+        };
+
+        let mut results = Vec::new();
+        for detector in &self.detectors {
+            if let Some(res) = detector.detect(&ctx) {
+                results.push(res);
+            }
+        }
+
+        results.sort_by(|a, b| a.confidence.cmp(&b.confidence));
+
+        Ok(results)
     }
 }
 
@@ -144,3 +179,6 @@ pub mod executable;
 pub mod document;
 pub mod script;
 pub mod binary;
+pub mod archive;
+pub mod font;
+pub mod text;
